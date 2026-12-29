@@ -1,8 +1,8 @@
-# MinIO Desktop for macOS 产品需求文档（PRD）
+# MinIO for macOS 产品需求文档（PRD）
 
 | 文档属性     | 内容                              |
 | ------------ | --------------------------------- |
-| 产品名称     | MinIO Desktop（暂定名）           |
+| 产品名称     | MinIO                             |
 | 产品形态     | macOS 原生桌面管理应用            |
 | 文档版本     | V1.0                              |
 | 文档状态     | 需求基线 / 待评审                 |
@@ -310,7 +310,7 @@ UI 状态不能仅依赖进程是否存在，应结合健康检查结果判断�
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│ MinIO Desktop                              设置  帮助       │
+│ MinIO                                      设置  帮助       │
 ├──────────────┬──────────────────────────────────────────────┤
 │ 配置方案      │ 当前配置：本地开发                           │
 │              │                                              │
@@ -538,7 +538,7 @@ Server。
 建议目录结构：
 
 ```text
-~/Library/Application Support/MinIO Desktop/
+~/Library/Application Support/MinIO/
 └── servers/
     ├── <version>-<architecture>/
     │   └── minio
@@ -571,7 +571,7 @@ Server 运行时目录与用户对象数据目录严格分离。
 建议目录结构：
 
 ```text
-~/Library/Application Support/MinIO Desktop/
+~/Library/Application Support/MinIO/
 ├── app.db
 ├── servers/
 │   ├── <version>/

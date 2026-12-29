@@ -291,7 +291,7 @@ export default function App() {
       <div className="onboarding">
         <div className="onboarding-card" style={{ textAlign: 'center' }}>
           <div className="spinner" style={{ width: 22, height: 22 }} />
-          <p style={{ marginTop: 10 }}>正在加载 MinIO Desktop…</p>
+          <p style={{ marginTop: 10 }}>正在加载 MinIO…</p>
         </div>
       </div>
     );
@@ -340,7 +340,7 @@ export default function App() {
       <header className="titlebar">
         <div className="titlebar-title">
           <StatusDot state={runningEntry ? 'running' : 'stopped'} />
-          MinIO Desktop
+          MinIO
         </div>
         <div className="titlebar-actions">
           <button

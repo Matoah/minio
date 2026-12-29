@@ -229,7 +229,7 @@ export function Onboarding({
 
         {step === 0 && (
           <div data-testid="onboarding-step-0">
-            <h1 className="page-title">欢迎使用 MinIO Desktop</h1>
+            <h1 className="page-title">欢迎使用 MinIO</h1>
             <p className="page-subtitle">
               在 macOS 上以图形界面管理本地 MinIO Server 配置：创建多套独立配置，一键启动、停止、
               重启与查看日志，无需打开终端或安装 Homebrew。

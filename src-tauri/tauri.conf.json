@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MinIO Desktop",
+  "productName": "MinIO",
   "version": "1.0.0",
   "identifier": "com.matoah.minio-desktop",
   "build": {
@@ -13,7 +13,7 @@
     "withGlobalTauri": false,
     "windows": [
       {
-        "title": "MinIO Desktop",
+        "title": "MinIO",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,

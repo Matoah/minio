@@ -1,4 +1,4 @@
-# MinIO Desktop for macOS
+# MinIO for macOS
 
 面向 macOS 的轻量级 MinIO Server 桌面管理应用：以图形界面管理多套 MinIO 配置，一键完成 Server 的获取、校验、安装、启动、停止、重启与日志排查。
 
@@ -6,7 +6,7 @@
 
 ## 功能概览
 
-- **应用内管理 MinIO Server**：内置受支持版本清单，从官方下载源（`dl.min.io`）获取与当前 CPU 架构匹配的二进制，SHA-256 校验 + Mach-O 架构检查后安装到应用专属目录（`~/Library/Application Support/MinIO Desktop/servers/`），不依赖 Homebrew、终端或 PATH。
+- **应用内管理 MinIO Server**：内置受支持版本清单，从官方下载源（`dl.min.io`）获取与当前 CPU 架构匹配的二进制，SHA-256 校验 + Mach-O 架构检查后安装到应用专属目录（`~/Library/Application Support/MinIO/servers/`），不依赖 Homebrew、终端或 PATH。
 - **多配置管理**：新建 / 编辑 / 复制 / 删除 / 切换配置；每套配置独立的数据目录、端口与凭证；提供本地开发、本地测试、局域网共享三套模板。
 - **服务生命周期**：启动 / 停止 / 重启 / 强制结束（二次确认）；状态包含未安装、已停止、启动中、运行中、停止中、异常、配置错误；启动前检查二进制、架构、数据目录读写、端口占用、凭证、单实例冲突，并给出可执行建议。
 - **日志管理**：实时 tail stdout/stderr（文件重定向，不阻塞子进程）；搜索、错误级别筛选、暂停自动滚动、清空视图、复制、导出（导出前提示检查敏感信息）；历史日志按大小轮转（5 MB × 3）与保留天数清理；所有日志自动脱敏。
@@ -45,7 +45,7 @@
 ## 数据目录布局
 
 ```text
-~/Library/Application Support/MinIO Desktop/
+~/Library/Application Support/MinIO/
 ├── app.db                   # SQLite 元数据（配置、版本、设置）
 ├── backups/                 # 数据库备份 / 损坏副本
 ├── servers/<version>-<arch>/minio
@@ -81,7 +81,7 @@ cargo test --test real_minio # 仅真实 MinIO 集成测试（需 /tmp/minio-cac
 ## 构建
 
 ```bash
-pnpm tauri build --bundles app   # 产出 src-tauri/target/release/bundle/macos/MinIO Desktop.app
+pnpm tauri build --bundles app   # 产出 src-tauri/target/release/bundle/macos/MinIO.app
 ```
 
 最低系统要求 macOS 12 Monterey；支持 Intel x86_64 与 Apple Silicon arm64。

@@ -57,6 +57,41 @@ pub struct AppService {
     sink: Arc<dyn EventSink>,
 }
 
+/// Rewrite absolute paths persisted by the previous "MinIO Desktop" build
+/// (installed-server `binary_path` rows and runtime recovery records) so that
+/// they point at the renamed `MinIO` data directory after the one-time move.
+fn migrate_legacy_stored_paths(data_dir: &Path, db: &Database) {
+    if let Ok(servers) = db.list_server_versions() {
+        for s in servers {
+            if let Some(new_path) = paths::remap_legacy_path(&s.binary_path, data_dir) {
+                let _ = db.update_server_binary_path(&s.version, &s.architecture, &new_path);
+            }
+        }
+    }
+    let runtime_dir = paths::runtime_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(&runtime_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(mut record) = serde_json::from_str::<crate::process::RuntimeRecord>(&raw) else {
+            continue;
+        };
+        if let Some(new_path) = paths::remap_legacy_path(&record.binary_path, data_dir) {
+            record.binary_path = new_path;
+            if let Ok(json) = serde_json::to_string_pretty(&record) {
+                let _ = crate::runtime::write_file_atomic(&path, json.as_bytes());
+            }
+        }
+    }
+}
+
 impl AppService {
     pub fn new(data_dir: PathBuf, sink: Arc<dyn EventSink>) -> AppResult<Arc<Self>> {
         Self::new_with_creds(data_dir, sink, CredentialStore::new())
@@ -73,6 +108,7 @@ impl AppService {
             &paths::db_path(&data_dir),
             &paths::backups_dir(&data_dir),
         )?);
+        migrate_legacy_stored_paths(&data_dir, &db);
         let runtime = Arc::new(ServerRuntimeManager::new(data_dir.clone())?);
         // Wire log listener -> sink.
         let sink_for_logs: Arc<dyn EventSink> = sink.clone();
@@ -1137,7 +1173,7 @@ impl AppService {
         }
         let history = self.logs.history(profile_id, usize::MAX);
         let mut out = String::new();
-        out.push_str("# MinIO Desktop 导出日志\n");
+        out.push_str("# MinIO 导出日志\n");
         out.push_str("# 说明：日志已做敏感信息脱敏；导出前请自行确认无敏感内容。\n");
         out.push_str(&format!("# 配置 ID：{profile_id}\n"));
         out.push_str(&format!(

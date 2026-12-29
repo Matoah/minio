@@ -4,9 +4,16 @@ use std::path::{Component, Path, PathBuf};
 const DATA_DIR_ENV: &str = "MINIO_DESKTOP_DATA_DIR";
 const BUNDLED_BIN_ENV: &str = "MINIO_DESKTOP_BUNDLED_BIN_DIR";
 
+const APP_DIR_NAME: &str = "MinIO";
+const LEGACY_APP_DIR_NAME: &str = "MinIO Desktop";
+
 /// Root application data directory:
-///   ~/Library/Application Support/MinIO Desktop
+///   ~/Library/Application Support/MinIO
 /// Can be overridden with `MINIO_DESKTOP_DATA_DIR` for tests / CI.
+///
+/// Users upgrading from the previous "MinIO Desktop" build keep their data:
+/// the legacy directory is moved to the new name the first time it is found
+/// (and if the move fails, the legacy directory keeps being used).
 pub fn app_data_dir() -> AppResult<PathBuf> {
     if let Ok(override_dir) = std::env::var(DATA_DIR_ENV) {
         if !override_dir.trim().is_empty() {
@@ -15,7 +22,39 @@ pub fn app_data_dir() -> AppResult<PathBuf> {
     }
     let base = dirs::data_dir()
         .ok_or_else(|| AppError::new("no_data_dir", "无法确定应用数据目录"))?;
-    Ok(base.join("MinIO Desktop"))
+    Ok(resolve_app_data_dir(&base))
+}
+
+/// Rewrite an absolute path persisted before the app rename. Stored paths
+/// that point inside the legacy `MinIO Desktop` data directory are mapped to
+/// the equivalent location under `data_dir` (which is the new `MinIO` dir).
+/// Returns `None` when no rewrite is needed.
+pub fn remap_legacy_path(stored: &str, data_dir: &Path) -> Option<String> {
+    if data_dir.file_name()?.to_str()? != APP_DIR_NAME {
+        return None;
+    }
+    let legacy_root = data_dir.parent()?.join(LEGACY_APP_DIR_NAME);
+    let legacy_prefix = legacy_root.to_string_lossy();
+    let rest = stored.strip_prefix(legacy_prefix.as_ref())?;
+    if !rest.starts_with('/') {
+        return None;
+    }
+    Some(format!("{}{}", data_dir.to_string_lossy(), rest))
+}
+
+fn resolve_app_data_dir(base: &Path) -> PathBuf {
+    let target = base.join(APP_DIR_NAME);
+    if target.exists() {
+        return target;
+    }
+    let legacy = base.join(LEGACY_APP_DIR_NAME);
+    if legacy.is_dir() {
+        if std::fs::rename(&legacy, &target).is_ok() {
+            return target;
+        }
+        return legacy;
+    }
+    target
 }
 
 pub fn servers_dir(data_dir: &Path) -> PathBuf {
@@ -162,6 +201,67 @@ pub fn abbreviate_path(path: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrates_legacy_data_dir_to_new_name() {
+        let base = tempfile::tempdir().unwrap();
+        let legacy = base.path().join(LEGACY_APP_DIR_NAME);
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::write(legacy.join("app.db"), b"legacy").unwrap();
+
+        let resolved = resolve_app_data_dir(base.path());
+        assert_eq!(resolved, base.path().join(APP_DIR_NAME));
+        assert!(resolved.join("app.db").is_file());
+        assert!(!legacy.exists());
+    }
+
+    #[test]
+    fn keeps_existing_new_data_dir() {
+        let base = tempfile::tempdir().unwrap();
+        let target = base.path().join(APP_DIR_NAME);
+        let legacy = base.path().join(LEGACY_APP_DIR_NAME);
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::create_dir_all(&legacy).unwrap();
+
+        assert_eq!(resolve_app_data_dir(base.path()), target);
+        assert!(legacy.exists());
+    }
+
+    #[test]
+    fn defaults_to_new_data_dir_when_none_exists() {
+        let base = tempfile::tempdir().unwrap();
+        assert_eq!(
+            resolve_app_data_dir(base.path()),
+            base.path().join(APP_DIR_NAME)
+        );
+    }
+
+    #[test]
+    fn remaps_paths_from_legacy_data_dir() {
+        let new_dir = Path::new("/Users/x/Library/Application Support/MinIO");
+        let stored =
+            "/Users/x/Library/Application Support/MinIO Desktop/servers/v1-arm64/minio";
+        assert_eq!(
+            remap_legacy_path(stored, new_dir).as_deref(),
+            Some(
+                "/Users/x/Library/Application Support/MinIO/servers/v1-arm64/minio"
+            )
+        );
+        // Already-new paths and unrelated paths are left untouched.
+        assert_eq!(
+            remap_legacy_path(
+                "/Users/x/Library/Application Support/MinIO/servers/v1-arm64/minio",
+                new_dir
+            ),
+            None
+        );
+        assert_eq!(remap_legacy_path("/tmp/other/minio", new_dir), None);
+        // Custom overridden data dirs are never rewritten.
+        assert_eq!(
+            remap_legacy_path(stored, Path::new("/tmp/test-data")),
+            None
+        );
+    }
 
     #[test]
     fn normalizes_dot_segments() {

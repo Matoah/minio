@@ -2,7 +2,8 @@ import { expect, test } from './fixtures';
 
 test.describe('首次启动引导', () => {
   test('完整引导流程：环境检测 → 下载 Server → 创建配置 → 检查 → 启动', async ({ page }) => {
-    await expect(page.getByTestId('onboarding')).toBeVisible();
+    await expect(page).toHaveTitle('MinIO');
+    await expect(page.getByTestId('onboarding')).toContainText('欢迎使用 MinIO');
     await page.getByTestId('onboarding-next').click();
 
     await expect(page.getByTestId('onboarding-step-1')).toContainText('macOS 版本');
@@ -31,6 +32,7 @@ test.describe('首次启动引导', () => {
     await page.getByTestId('onboarding-finish').click();
 
     await expect(page.getByTestId('app-shell')).toBeVisible();
+    await expect(page.locator('.titlebar-title')).toContainText('MinIO');
     await expect(page.getByTestId('profile-item-引导配置')).toBeVisible();
     await expect(page.getByTestId('state-badge')).toContainText('运行中');
   });

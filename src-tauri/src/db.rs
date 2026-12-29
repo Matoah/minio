@@ -373,6 +373,24 @@ impl Database {
         Ok(())
     }
 
+    pub fn update_server_binary_path(
+        &self,
+        version: &str,
+        architecture: &str,
+        binary_path: &str,
+    ) -> AppResult<bool> {
+        let conn = self.lock()?;
+        let changed = conn.execute(
+            "UPDATE server_versions SET binary_path=?3 WHERE version=?1 AND architecture=?2",
+            params![version, architecture, binary_path],
+        )?;
+        drop(conn);
+        if changed > 0 {
+            self.back_up();
+        }
+        Ok(changed > 0)
+    }
+
     pub fn delete_server_version(&self, version: &str, architecture: &str) -> AppResult<bool> {
         let conn = self.lock()?;
         let changed = conn.execute(
@@ -602,6 +620,31 @@ mod tests {
         db.upsert_server_version(&s2).unwrap();
         assert_eq!(db.list_server_versions().unwrap(), vec![s2.clone()]);
         assert!(db.delete_server_version(&s.version, "arm64").unwrap());
+    }
+
+    #[test]
+    fn updates_server_binary_path() {
+        let db = Database::open_in_memory().unwrap();
+        let s = InstalledServer {
+            id: "s1".into(),
+            version: "RELEASE.2026-09-19T17-05-25Z".into(),
+            architecture: "arm64".into(),
+            binary_path: "/old/servers/x/minio".into(),
+            source: "test".into(),
+            checksum: "abc".into(),
+            verified: true,
+            installed_at: "2026-01-01T00:00:00Z".into(),
+        };
+        db.upsert_server_version(&s).unwrap();
+        assert!(db
+            .update_server_binary_path(&s.version, "arm64", "/new/servers/x/minio")
+            .unwrap());
+        let loaded = db.get_server_version(&s.version, "arm64").unwrap().unwrap();
+        assert_eq!(loaded.binary_path, "/new/servers/x/minio");
+        // Missing row is a no-op.
+        assert!(!db
+            .update_server_binary_path("missing", "arm64", "/x")
+            .unwrap());
     }
 
     #[test]

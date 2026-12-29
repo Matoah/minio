@@ -19,6 +19,10 @@ fn real_binary() -> Option<PathBuf> {
     let candidates = [
         PathBuf::from(format!("/tmp/minio-cache/minio.{VERSION}")),
         PathBuf::from(format!(
+            "{}/Library/Application Support/MinIO/servers/{VERSION}-arm64/minio",
+            std::env::var("HOME").unwrap_or_default()
+        )),
+        PathBuf::from(format!(
             "{}/Library/Application Support/MinIO Desktop/servers/{VERSION}-arm64/minio",
             std::env::var("HOME").unwrap_or_default()
         )),

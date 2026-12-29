@@ -1348,7 +1348,9 @@ pub fn verify_process_identity(pid: u32, expected_binary: &str) -> bool {
         let canon_expected = std::fs::canonicalize(expected_binary).ok();
         matches!((canon_actual, canon_expected), (Some(a), Some(b)) if a == b)
     } else {
-        actual_str.contains("/servers/") || actual_str.contains("/MinIO Desktop/")
+        actual_str.contains("/servers/")
+            || actual_str.contains("/MinIO/")
+            || actual_str.contains("/MinIO Desktop/")
     }
 }
 

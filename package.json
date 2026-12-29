@@ -2,7 +2,7 @@
   "name": "minio-desktop",
   "private": true,
   "version": "1.0.0",
-  "description": "MinIO Desktop for macOS - lightweight local MinIO Server manager",
+  "description": "MinIO - lightweight local MinIO Server manager for macOS",
   "type": "module",
   "scripts": {
     "dev": "vite",

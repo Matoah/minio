@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Keychain service identifier used for all MinIO Desktop secrets.
+/// Keychain service identifier used for all MinIO secrets.
 pub const KEYCHAIN_SERVICE: &str = "com.matoah.minio-desktop";
 pub const REF_PREFIX: &str = "keychain:com.matoah.minio-desktop:profile:";
 const TEST_KEYCHAIN_ENV: &str = "MINIO_DESKTOP_TEST_KEYCHAIN_FILE";
