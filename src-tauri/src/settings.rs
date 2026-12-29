@@ -20,6 +20,9 @@ pub enum ExitBehavior {
 pub enum CloseWindowBehavior {
     /// Hide the window and keep the app (and server) running in the Dock.
     Hide,
+    /// Hide the window, hide the Dock icon, and show a menu bar (tray) icon
+    /// with "Open" / "Quit" actions.
+    HideWithTray,
     /// Quit the app (subject to exit behavior).
     Quit,
 }
@@ -93,6 +96,7 @@ impl AppSettings {
         }
         if let Some(v) = map.get("close_window_behavior") {
             settings.close_window_behavior = match v.as_str() {
+                "hideWithTray" => CloseWindowBehavior::HideWithTray,
                 "quit" => CloseWindowBehavior::Quit,
                 _ => CloseWindowBehavior::Hide,
             };
@@ -140,6 +144,7 @@ impl AppSettings {
             "close_window_behavior",
             match self.close_window_behavior {
                 CloseWindowBehavior::Hide => "hide",
+                CloseWindowBehavior::HideWithTray => "hideWithTray",
                 CloseWindowBehavior::Quit => "quit",
             },
         )?;
@@ -194,6 +199,18 @@ mod tests {
         s.save(&db).unwrap();
         let loaded = AppSettings::load(&db).unwrap();
         assert_eq!(loaded, s);
+    }
+
+    #[test]
+    fn hide_with_tray_roundtrips_through_database() {
+        let db = Database::open_in_memory().unwrap();
+        let s = AppSettings {
+            close_window_behavior: CloseWindowBehavior::HideWithTray,
+            ..Default::default()
+        };
+        s.save(&db).unwrap();
+        let loaded = AppSettings::load(&db).unwrap();
+        assert_eq!(loaded.close_window_behavior, CloseWindowBehavior::HideWithTray);
     }
 
     #[test]

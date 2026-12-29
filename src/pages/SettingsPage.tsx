@@ -118,9 +118,15 @@ export function SettingsPage({
               data-testid="settings-close-behavior"
             >
               <option value="hide">隐藏窗口（应用与 Server 继续运行）</option>
+              <option value="hideWithTray">
+                隐藏窗口并显示菜单栏图标（不显示 Dock 图标）
+              </option>
               <option value="quit">退出应用</option>
             </select>
-            <span className="form-hint">符合 macOS 习惯：关闭窗口不等于退出应用</span>
+            <span className="form-hint">
+              选择「隐藏窗口并显示菜单栏图标」后，关闭主窗口将隐藏 Dock 图标并在菜单栏保留
+              MinIO 图标，点击菜单栏图标可「打开主窗体」或「退出」。
+            </span>
           </div>
         </div>
       </div>

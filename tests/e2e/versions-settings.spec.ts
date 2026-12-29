@@ -50,6 +50,23 @@ test.describe('设置', () => {
     await expect(page.getByTestId('toast').filter({ hasText: '1 - 365' }).first()).toBeVisible();
   });
 
+  test('关闭主窗口可选择隐藏窗口并显示菜单栏图标', async ({ page }) => {
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('settings-page')).toBeVisible();
+    const select = page.getByTestId('settings-close-behavior');
+    await select.selectOption('hideWithTray');
+    await expect(page.getByTestId('settings-page')).toContainText('不显示 Dock 图标');
+    await expect(page.getByTestId('settings-page')).toContainText('打开主窗体');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('toast').filter({ hasText: '设置已保存' }).first()).toBeVisible();
+    const saved = await page.evaluate(
+      () =>
+        (window as unknown as { __MOCK_STATE__: { settings: { closeWindowBehavior: string } } })
+          .__MOCK_STATE__.settings.closeWindowBehavior,
+    );
+    expect(saved).toBe('hideWithTray');
+  });
+
   test('登录启动与自动启动说明独立', async ({ page }) => {
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-page')).toContainText('不等于启动 MinIO Server');

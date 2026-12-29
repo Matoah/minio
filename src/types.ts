@@ -137,7 +137,7 @@ export interface EnvironmentInfo {
 }
 
 export type ExitBehavior = 'ask' | 'stop' | 'keep';
-export type CloseWindowBehavior = 'hide' | 'quit';
+export type CloseWindowBehavior = 'hide' | 'hideWithTray' | 'quit';
 
 export interface AppSettings {
   selectedProfileId: string | null;

@@ -36,6 +36,8 @@ export interface MockBackendConfig {
   appDataDir?: string;
   /** Log lines emitted right after start. */
   startLogs?: Array<{ stream: string; line: string }>;
+  /** Initial close-window behavior. */
+  closeWindowBehavior?: 'hide' | 'hideWithTray' | 'quit';
 }
 
 export function mockBackendInit(config: MockBackendConfig): void {
@@ -58,7 +60,7 @@ export function mockBackendInit(config: MockBackendConfig): void {
       selectedProfileId: null as string | null,
       defaultProfileId: null as string | null,
       exitBehavior: 'ask',
-      closeWindowBehavior: 'hide',
+      closeWindowBehavior: config.closeWindowBehavior ?? 'hide',
       loginStart: false,
       logRetentionDays: 14,
       statusCheckIntervalSecs: 8,

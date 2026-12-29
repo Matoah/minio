@@ -1,0 +1,198 @@
+//! Menu bar (tray) icon shown when the app hides the main window and leaves
+//! the Dock ("隐藏窗口并显示菜单栏图标").
+//!
+//! The tray icon is created lazily the first time the window is hidden with
+//! the `hideWithTray` close behavior. It exposes two menu items:
+//!
+//! - 「打开主窗体」: restores the Dock icon, shows and focuses the main window,
+//!   and hides the tray icon again.
+//! - 「退出」: runs the normal quit flow (respecting the exit behavior for a
+//!   running MinIO server via `RunEvent::ExitRequested`).
+//!
+//! On macOS the icon is a template image (alpha-only) so AppKit recolors it
+//! for the light/dark menu bar.
+
+use crate::settings::CloseWindowBehavior;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, Runtime};
+
+pub const TRAY_ID: &str = "minio-tray";
+pub const MENU_OPEN: &str = "tray-open";
+pub const MENU_QUIT: &str = "tray-quit";
+
+static TRAY_VISIBLE: AtomicBool = AtomicBool::new(false);
+/// True while the Dock icon is hidden by our tray mode. Used so we only call
+/// into the macOS Dock visibility APIs when we actually hid it, avoiding
+/// unnecessary state churn (and tao's 1s dock-show/dock-hide workaround).
+static DOCK_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// True while the menu bar icon is being shown (window hidden, Dock hidden).
+pub fn is_tray_visible() -> bool {
+    TRAY_VISIBLE.load(Ordering::SeqCst)
+}
+
+/// True while we have hidden the Dock icon for tray mode.
+pub fn is_dock_hidden() -> bool {
+    DOCK_HIDDEN.load(Ordering::SeqCst)
+}
+
+/// Template icon embedded from the app artwork (black silhouette + alpha).
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/tray-template.png");
+const TRAY_ICON_SIZE: u32 = 44;
+
+fn tray_image() -> tauri::image::Image<'static> {
+    tauri::image::Image::new(TRAY_ICON_PNG, TRAY_ICON_SIZE, TRAY_ICON_SIZE)
+}
+
+/// Build and show the menu bar icon. Idempotent: calling it while the tray
+/// already exists just makes sure it is visible.
+pub fn show<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(true);
+        TRAY_VISIBLE.store(true, Ordering::SeqCst);
+        return;
+    }
+    if let Err(e) = build_tray(app) {
+        log::warn!("failed to create menu bar icon: {e}");
+        return;
+    }
+    TRAY_VISIBLE.store(true, Ordering::SeqCst);
+}
+
+fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let open_item = MenuItem::with_id(app, MENU_OPEN, "打开主窗体", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, MENU_QUIT, "退出", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open_item, &separator, &quit_item])?;
+
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon_templated(tray_image())
+        .tooltip("MinIO")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            MENU_OPEN => show_main_window(app),
+            MENU_QUIT => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Hide the menu bar icon (when present).
+pub fn hide<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+    TRAY_VISIBLE.store(false, Ordering::SeqCst);
+}
+
+/// Restore the Dock icon, show and focus the main window, and hide the tray.
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    restore_dock(app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    hide(app);
+}
+
+/// Hide the main window, hide the Dock icon (macOS) and show the tray icon.
+pub fn hide_window_to_tray<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    hide_dock(app);
+    show(app);
+}
+
+/// macOS: hide the Dock icon while keeping the app (and menu bar icon) alive.
+pub fn hide_dock<R: Runtime>(app: &AppHandle<R>) {
+    if is_dock_hidden() {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Err(e) = app.set_dock_visibility(false) {
+            log::warn!("failed to hide dock icon: {e}");
+        }
+        DOCK_HIDDEN.store(true, Ordering::SeqCst);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+    }
+}
+
+/// macOS: restore the Dock icon and bring the app back to the foreground.
+/// No-op unless the Dock icon was hidden by tray mode.
+pub fn restore_dock<R: Runtime>(app: &AppHandle<R>) {
+    if !is_dock_hidden() {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Err(e) = app.set_dock_visibility(true) {
+            log::warn!("failed to restore dock icon: {e}");
+        }
+        DOCK_HIDDEN.store(false, Ordering::SeqCst);
+        // Unhide the app if it was hidden (e.g. Cmd+H) and activate it.
+        let _ = app.show();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        DOCK_HIDDEN.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Whether the given close behavior keeps the app alive without the Dock icon.
+pub fn uses_tray(behavior: CloseWindowBehavior) -> bool {
+    behavior == CloseWindowBehavior::HideWithTray
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn close_behavior_mapping_is_exclusive() {
+        assert!(uses_tray(CloseWindowBehavior::HideWithTray));
+        assert!(!uses_tray(CloseWindowBehavior::Hide));
+        assert!(!uses_tray(CloseWindowBehavior::Quit));
+    }
+
+    #[test]
+    fn tray_icon_is_a_44px_black_rgba_template() {
+        let decoder = png::Decoder::new(std::io::Cursor::new(TRAY_ICON_PNG));
+        let mut reader = decoder.read_info().expect("valid png header");
+        assert_eq!(reader.output_color_type().0, png::ColorType::Rgba);
+        assert_eq!(reader.info().width, TRAY_ICON_SIZE);
+        assert_eq!(reader.info().height, TRAY_ICON_SIZE);
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).expect("valid png data");
+        assert_eq!(info.width, TRAY_ICON_SIZE);
+        assert_eq!(info.height, TRAY_ICON_SIZE);
+        // Template icon: RGB is black, alpha carries the silhouette.
+        assert!(buf.iter().step_by(4).all(|&r| r == 0));
+        assert!(buf.iter().skip(3).step_by(4).any(|&a| a > 0));
+    }
+
+    #[test]
+    fn tray_icon_has_transparent_padding() {
+        let decoder = png::Decoder::new(std::io::Cursor::new(TRAY_ICON_PNG));
+        let mut reader = decoder.read_info().unwrap();
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        let alpha = &buf[3..info.buffer_size()];
+        let size = TRAY_ICON_SIZE as usize;
+        // Corners are transparent (padding around the silhouette).
+        assert_eq!(alpha[0], 0);
+        assert_eq!(alpha[size - 1], 0);
+        assert_eq!(alpha[(size - 1) * size], 0);
+        assert_eq!(alpha[(size - 1) * size + size - 1], 0);
+    }
+}

@@ -12,6 +12,7 @@ pub mod paths;
 pub mod process;
 pub mod runtime;
 pub mod settings;
+pub mod tray;
 pub mod validation;
 
 use crate::app::AppService;
@@ -91,21 +92,29 @@ pub fn run() {
                 let service_for_close = service.clone();
                 let gate_for_close = gate_for_setup.clone();
                 let window_for_event = window.clone();
+                let handle_for_close = handle.clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         let settings = service_for_close.settings();
-                        if settings.close_window_behavior == CloseWindowBehavior::Hide {
-                            api.prevent_close();
-                            let _ = window_for_event.hide();
-                        } else {
-                            let has_running = service_for_close.has_any_running_server();
-                            if has_running
-                                && settings.exit_behavior == ExitBehavior::Ask
-                                && !EXIT_ALLOWED.load(Ordering::SeqCst)
-                            {
+                        match settings.close_window_behavior {
+                            CloseWindowBehavior::Hide => {
                                 api.prevent_close();
-                                gate_for_close.asking_user.store(true, Ordering::SeqCst);
-                                let _ = service_for_close.emit_exit_confirm();
+                                let _ = window_for_event.hide();
+                            }
+                            CloseWindowBehavior::HideWithTray => {
+                                api.prevent_close();
+                                crate::tray::hide_window_to_tray(&handle_for_close);
+                            }
+                            CloseWindowBehavior::Quit => {
+                                let has_running = service_for_close.has_any_running_server();
+                                if has_running
+                                    && settings.exit_behavior == ExitBehavior::Ask
+                                    && !EXIT_ALLOWED.load(Ordering::SeqCst)
+                                {
+                                    api.prevent_close();
+                                    gate_for_close.asking_user.store(true, Ordering::SeqCst);
+                                    let _ = service_for_close.emit_exit_confirm();
+                                }
                             }
                         }
                     }
@@ -170,31 +179,48 @@ pub fn run() {
         .expect("error while building tauri application");
 
     app.run(move |app_handle, event| {
-        if let RunEvent::ExitRequested { api, .. } = event {
-            if EXIT_ALLOWED.load(Ordering::SeqCst) {
-                return;
-            }
-            let Some(service) = app_handle.try_state::<SharedService>() else {
-                return;
-            };
-            if !service.has_any_running_server() {
-                return;
-            }
-            match service.settings().exit_behavior {
-                ExitBehavior::Stop => {
-                    service.proc.shutdown(true);
-                    EXIT_ALLOWED.store(true, Ordering::SeqCst);
-                }
-                ExitBehavior::Keep => {
-                    service.proc.shutdown(false);
-                    EXIT_ALLOWED.store(true, Ordering::SeqCst);
-                }
-                ExitBehavior::Ask => {
-                    api.prevent_exit();
-                    gate_for_run.asking_user.store(true, Ordering::SeqCst);
-                    let _ = service.emit_exit_confirm();
+        match event {
+            // Dock icon click / reopening the app while the window is hidden
+            // (and possibly in tray-only mode) brings the window back.
+            RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } => {
+                if !has_visible_windows {
+                    crate::tray::show_main_window(app_handle);
                 }
             }
+            RunEvent::ExitRequested { api, .. } => {
+                if EXIT_ALLOWED.load(Ordering::SeqCst) {
+                    return;
+                }
+                let Some(service) = app_handle.try_state::<SharedService>() else {
+                    return;
+                };
+                if !service.has_any_running_server() {
+                    return;
+                }
+                match service.settings().exit_behavior {
+                    ExitBehavior::Stop => {
+                        service.proc.shutdown(true);
+                        EXIT_ALLOWED.store(true, Ordering::SeqCst);
+                    }
+                    ExitBehavior::Keep => {
+                        service.proc.shutdown(false);
+                        EXIT_ALLOWED.store(true, Ordering::SeqCst);
+                    }
+                    ExitBehavior::Ask => {
+                        api.prevent_exit();
+                        gate_for_run.asking_user.store(true, Ordering::SeqCst);
+                        // The quit may come from the menu bar icon while the
+                        // window is hidden: reveal the window so the dialog is
+                        // visible.
+                        crate::tray::show_main_window(app_handle);
+                        let _ = service.emit_exit_confirm();
+                    }
+                }
+            }
+            _ => {}
         }
     });
 }

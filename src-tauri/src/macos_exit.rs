@@ -115,6 +115,9 @@ mod imp {
                 NS_TERMINATE_NOW
             }
             ExitBehavior::Ask => {
+                // When the window is hidden in tray mode, bring it back so
+                // the confirm dialog is visible.
+                crate::tray::show_main_window(app);
                 let _ = service.emit_exit_confirm();
                 NS_TERMINATE_CANCEL
             }
