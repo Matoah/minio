@@ -1,8 +1,10 @@
 //! Menu bar (tray) icon shown when the app hides the main window and leaves
 //! the Dock ("隐藏窗口并显示菜单栏图标").
 //!
-//! The tray icon is created lazily the first time the window is hidden with
-//! the `hideWithTray` close behavior. It exposes two menu items:
+//! The tray icon is created the first time the window is hidden with the
+//! `hideWithTray` close behavior, or at launch when the app opens in
+//! tray-only mode (default profile configured + `hideWithTray`). It exposes
+//! two menu items:
 //!
 //! - 「打开主窗体」: restores the Dock icon, shows and focuses the main window,
 //!   and hides the tray icon again.
@@ -49,18 +51,20 @@ fn tray_image() -> tauri::image::Image<'static> {
 }
 
 /// Build and show the menu bar icon. Idempotent: calling it while the tray
-/// already exists just makes sure it is visible.
-pub fn show<R: Runtime>(app: &AppHandle<R>) {
+/// already exists just makes sure it is visible. Returns false when the tray
+/// could not be created (callers can fall back to showing the window).
+pub fn show<R: Runtime>(app: &AppHandle<R>) -> bool {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_visible(true);
         TRAY_VISIBLE.store(true, Ordering::SeqCst);
-        return;
+        return true;
     }
     if let Err(e) = build_tray(app) {
         log::warn!("failed to create menu bar icon: {e}");
-        return;
+        return false;
     }
     TRAY_VISIBLE.store(true, Ordering::SeqCst);
+    true
 }
 
 fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -102,13 +106,23 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     hide(app);
 }
 
-/// Hide the main window, hide the Dock icon (macOS) and show the tray icon.
-pub fn hide_window_to_tray<R: Runtime>(app: &AppHandle<R>) {
+/// Enter tray-only mode: show the menu bar icon, hide the main window and
+/// hide the Dock icon (macOS). Returns false when the tray icon could not be
+/// created, in which case the caller should keep the main window visible.
+pub fn enter_tray_mode<R: Runtime>(app: &AppHandle<R>) -> bool {
+    if !show(app) {
+        return false;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
     hide_dock(app);
-    show(app);
+    true
+}
+
+/// Hide the main window, hide the Dock icon (macOS) and show the tray icon.
+pub fn hide_window_to_tray<R: Runtime>(app: &AppHandle<R>) {
+    let _ = enter_tray_mode(app);
 }
 
 /// macOS: hide the Dock icon while keeping the app (and menu bar icon) alive.

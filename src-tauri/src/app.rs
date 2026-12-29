@@ -11,7 +11,7 @@ use crate::models::{
 use crate::paths;
 use crate::process::{api_endpoint, console_url, ProcessManager};
 use crate::runtime::{detect_architecture, ServerRuntimeManager};
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, CloseWindowBehavior};
 use crate::validation;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -40,6 +40,16 @@ pub struct EnvironmentInfo {
 pub struct InstallOutcome {
     pub installed: InstalledServer,
     pub from_bundled: bool,
+}
+
+/// How the app presents itself when it opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchMode {
+    /// Show the main window (normal launch).
+    Window,
+    /// Open silently in the menu bar: start the default profile, keep the main
+    /// window hidden and hide the Dock icon.
+    TrayOnly { profile_id: String },
 }
 
 /// Central application service. Owns the database, credential store, runtime
@@ -1126,6 +1136,43 @@ impl AppService {
         Ok(self.proc.refresh_status(&profile).await)
     }
 
+    /// Decide how the app should present itself at launch. When the user has
+    /// chosen "hide window and show menu bar icon" and a valid default profile
+    /// exists, the app opens silently in the menu bar and starts that profile
+    /// instead of showing the main window.
+    pub fn launch_mode(&self) -> LaunchMode {
+        let settings = self.settings();
+        if !settings.onboarding_completed
+            || settings.close_window_behavior != CloseWindowBehavior::HideWithTray
+        {
+            return LaunchMode::Window;
+        }
+        let Some(profile_id) = settings.default_profile_id.clone() else {
+            return LaunchMode::Window;
+        };
+        match self.db.get_profile(&profile_id) {
+            Ok(Some(_)) => LaunchMode::TrayOnly { profile_id },
+            _ => LaunchMode::Window,
+        }
+    }
+
+    /// Start the default profile for a tray-only launch. Skips when any
+    /// managed server is already running (e.g. recovered after an app
+    /// restart); failures are logged and reported via the normal failure
+    /// notification path.
+    pub async fn run_tray_startup(self: &Arc<Self>, profile_id: &str) -> Option<String> {
+        if self.has_any_running_server() {
+            return None;
+        }
+        match self.start_profile(profile_id, true).await {
+            Ok(_) => Some(profile_id.to_string()),
+            Err(e) => {
+                log::warn!("tray auto start failed: {e}");
+                None
+            }
+        }
+    }
+
     /// React to app launch: if a profile has auto_start (and settings allow),
     /// start it. Called after the UI is ready.
     pub async fn run_auto_start(self: &Arc<Self>) -> Option<String> {
@@ -1277,5 +1324,125 @@ pub fn send_macos_notification(title: &str, body: &str) {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (title, body);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::NoopEventSink;
+    use crate::settings::CloseWindowBehavior;
+    use tempfile::tempdir;
+
+    fn service_with_defaults(
+        close: CloseWindowBehavior,
+        default_profile: Option<&str>,
+    ) -> (tempfile::TempDir, Arc<AppService>, Option<String>) {
+        let dir = tempdir().unwrap();
+        let creds = CredentialStore::from_test_file(dir.path().join("keychain.json"));
+        let service = AppService::new_with_creds(
+            dir.path().join("app"),
+            Arc::new(NoopEventSink),
+            creds,
+        )
+        .unwrap();
+        let profile_id = if let Some(name) = default_profile {
+            let data = dir.path().join(format!("data-{name}"));
+            std::fs::create_dir_all(&data).unwrap();
+            let profile = service
+                .create_profile(ProfileInput {
+                    name: name.to_string(),
+                    description: String::new(),
+                    server_version: "RELEASE.2026-09-19T17-05-25Z".into(),
+                    data_path: data.to_string_lossy().to_string(),
+                    api_address: "127.0.0.1".into(),
+                    api_port: 19000,
+                    console_address: "127.0.0.1".into(),
+                    console_port: 19001,
+                    root_user: "minioadmin".into(),
+                    root_password: Some("StrongPass123".into()),
+                    extra_args: vec![],
+                    env_vars: Default::default(),
+                    auto_start: false,
+                })
+                .unwrap();
+            Some(profile.id)
+        } else {
+            None
+        };
+        let mut settings = service.settings();
+        settings.close_window_behavior = close;
+        settings.default_profile_id = profile_id.clone();
+        settings.onboarding_completed = true;
+        service.update_settings(settings).unwrap();
+        (dir, service, profile_id)
+    }
+
+    #[test]
+    fn launch_mode_is_window_for_non_tray_close_behaviors() {
+        for close in [
+            CloseWindowBehavior::Hide,
+            CloseWindowBehavior::Quit,
+            CloseWindowBehavior::HideWithTray,
+        ] {
+            let (_dir, service, _) = service_with_defaults(close, Some("本地开发"));
+            let expected_tray = close == CloseWindowBehavior::HideWithTray;
+            assert_eq!(
+                matches!(service.launch_mode(), LaunchMode::TrayOnly { .. }),
+                expected_tray
+            );
+        }
+    }
+
+    #[test]
+    fn launch_mode_is_window_before_onboarding_completes() {
+        let (_dir, service, _) =
+            service_with_defaults(CloseWindowBehavior::HideWithTray, Some("本地开发"));
+        let mut settings = service.settings();
+        settings.onboarding_completed = false;
+        service.update_settings(settings).unwrap();
+        assert_eq!(service.launch_mode(), LaunchMode::Window);
+    }
+
+    #[test]
+    fn launch_mode_tray_only_uses_valid_default_profile() {
+        let (_dir, service, profile_id) =
+            service_with_defaults(CloseWindowBehavior::HideWithTray, Some("本地开发"));
+        let id = profile_id.unwrap();
+        assert_eq!(
+            service.launch_mode(),
+            LaunchMode::TrayOnly { profile_id: id }
+        );
+    }
+
+    #[test]
+    fn launch_mode_falls_back_to_window_without_default_profile() {
+        let (_dir, service, _) =
+            service_with_defaults(CloseWindowBehavior::HideWithTray, None);
+        assert_eq!(service.launch_mode(), LaunchMode::Window);
+    }
+
+    #[test]
+    fn launch_mode_falls_back_when_default_profile_is_missing() {
+        let (_dir, service, _) =
+            service_with_defaults(CloseWindowBehavior::HideWithTray, Some("本地开发"));
+        let mut settings = service.settings();
+        settings.default_profile_id = Some("missing-profile".into());
+        // Bypass reference validation to simulate a stale/imported setting.
+        settings
+            .save(&service.db)
+            .unwrap();
+        *service.settings.lock().unwrap() = settings;
+        assert_eq!(service.launch_mode(), LaunchMode::Window);
+    }
+
+    #[tokio::test]
+    async fn tray_startup_without_installed_server_does_not_panic() {
+        let (_dir, service, profile_id) =
+            service_with_defaults(CloseWindowBehavior::HideWithTray, Some("本地开发"));
+        assert!(service
+            .run_tray_startup(&profile_id.unwrap())
+            .await
+            .is_none());
     }
 }

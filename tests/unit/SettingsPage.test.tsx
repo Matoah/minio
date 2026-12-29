@@ -34,6 +34,21 @@ describe('SettingsPage', () => {
     installMockBackend();
   });
 
+  it('explains tray launch behavior for default profile', () => {
+    render(
+      <SettingsPage
+        settings={settings}
+        profiles={[]}
+        environment={null}
+        onSaved={() => undefined}
+        onToast={() => undefined}
+      />,
+    );
+    const page = screen.getByTestId('settings-page');
+    expect(page).toHaveTextContent('应用启动后默认选中的配置');
+    expect(page).toHaveTextContent('隐藏窗口并显示菜单栏图标');
+  });
+
   it('exposes hide-with-tray close behavior and saves it', async () => {
     const invoke = installMockBackend();
     const onSaved = vi.fn();

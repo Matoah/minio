@@ -15,7 +15,7 @@ pub mod settings;
 pub mod tray;
 pub mod validation;
 
-use crate::app::AppService;
+use crate::app::{AppService, LaunchMode};
 use crate::commands::SharedService;
 use crate::events::TauriEventSink;
 use crate::settings::{CloseWindowBehavior, ExitBehavior};
@@ -123,12 +123,37 @@ pub fn run() {
                 log::warn!("main window not found during setup");
             }
 
-            // Auto-start the configured profile once the app is ready.
-            let service_auto = service.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-                service_auto.run_auto_start().await;
-            });
+            // Decide the launch presentation before the window is shown.
+            // `tauri.conf.json` creates the main window hidden so tray-only
+            // launches never flash the UI.
+            let tray_only = match service.launch_mode() {
+                LaunchMode::TrayOnly { profile_id } => {
+                    if crate::tray::enter_tray_mode(&handle) {
+                        let service_auto = service.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                            service_auto.run_tray_startup(&profile_id).await;
+                        });
+                        true
+                    } else {
+                        log::warn!("tray mode unavailable, falling back to main window");
+                        false
+                    }
+                }
+                LaunchMode::Window => false,
+            };
+            if !tray_only {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                // Auto-start the configured profile once the app is ready.
+                let service_auto = service.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                    service_auto.run_auto_start().await;
+                });
+            }
 
             Ok(())
         })

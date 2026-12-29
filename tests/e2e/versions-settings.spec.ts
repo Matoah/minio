@@ -67,6 +67,31 @@ test.describe('设置', () => {
     expect(saved).toBe('hideWithTray');
   });
 
+  test('配置默认配置并选择托盘模式时保存组合设置', async ({ page }) => {
+    await page.getByTestId('nav-settings').click();
+    await expect(page.getByTestId('settings-page')).toContainText(
+      '自动启动该配置并在菜单栏常驻',
+    );
+    await page.getByTestId('settings-default-profile').selectOption('p-test');
+    await page.getByTestId('settings-close-behavior').selectOption('hideWithTray');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('toast').filter({ hasText: '设置已保存' }).first()).toBeVisible();
+    const saved = await page.evaluate(() => {
+      const state = (
+        window as unknown as {
+          __MOCK_STATE__: {
+            settings: { defaultProfileId: string | null; closeWindowBehavior: string };
+          };
+        }
+      ).__MOCK_STATE__;
+      return {
+        defaultProfileId: state.settings.defaultProfileId,
+        closeWindowBehavior: state.settings.closeWindowBehavior,
+      };
+    });
+    expect(saved).toEqual({ defaultProfileId: 'p-test', closeWindowBehavior: 'hideWithTray' });
+  });
+
   test('登录启动与自动启动说明独立', async ({ page }) => {
     await page.getByTestId('nav-settings').click();
     await expect(page.getByTestId('settings-page')).toContainText('不等于启动 MinIO Server');

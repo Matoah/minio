@@ -77,7 +77,9 @@ export function SettingsPage({
                 </option>
               ))}
             </select>
-            <span className="form-hint">应用启动后默认选中的配置（需配合配置的「自动启动」选项）</span>
+            <span className="form-hint">
+              应用启动后默认选中的配置；若已开启「隐藏窗口并显示菜单栏图标」，应用打开时将自动启动该配置并在菜单栏常驻，不显示主界面。
+            </span>
           </div>
         </div>
       </div>
@@ -125,7 +127,7 @@ export function SettingsPage({
             </select>
             <span className="form-hint">
               选择「隐藏窗口并显示菜单栏图标」后，关闭主窗口将隐藏 Dock 图标并在菜单栏保留
-              MinIO 图标，点击菜单栏图标可「打开主窗体」或「退出」。
+              MinIO 图标，点击菜单栏图标可「打开主窗体」或「退出」；若已设置默认配置，应用下次打开时将直接自动启动默认配置并仅显示菜单栏图标。
             </span>
           </div>
         </div>
