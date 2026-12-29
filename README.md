@@ -6,7 +6,7 @@
 
 ## 功能概览
 
-- **应用内管理 MinIO Server**：内置受支持版本清单，从官方下载源（`dl.min.io`）获取与当前 CPU 架构匹配的二进制，SHA-256 校验 + Mach-O 架构检查后安装到应用专属目录（`~/Library/Application Support/MinIO/servers/`），不依赖 Homebrew、终端或 PATH。
+- **应用内管理 MinIO Server**：内置受支持版本清单，从官方 GitHub Releases（`minio/minio`）获取社区版（GNU AGPLv3，无需许可证）与当前 CPU 架构匹配的二进制，SHA-256 校验 + Mach-O 架构检查后安装到应用专属目录（`~/Library/Application Support/MinIO/servers/`），不依赖 Homebrew、终端或 PATH。
 - **多配置管理**：新建 / 编辑 / 复制 / 删除 / 切换配置；每套配置独立的数据目录、端口与凭证；提供本地开发、本地测试、局域网共享三套模板。
 - **服务生命周期**：启动 / 停止 / 重启 / 强制结束（二次确认）；状态包含未安装、已停止、启动中、运行中、停止中、异常、配置错误；启动前检查二进制、架构、数据目录读写、端口占用、凭证、单实例冲突，并给出可执行建议。
 - **日志管理**：实时 tail stdout/stderr（文件重定向，不阻塞子进程）；搜索、错误级别筛选、暂停自动滚动、清空视图、复制、导出（导出前提示检查敏感信息）；历史日志按大小轮转（5 MB × 3）与保留天数清理；所有日志自动脱敏。
@@ -89,7 +89,8 @@ pnpm tauri build --bundles app   # 产出 src-tauri/target/release/bundle/macos/
 
 ## 说明与约束
 
-- MinIO 社区版仓库已归档，`dl.min.io/server/minio/release` 已下线（410）。应用内清单使用 MinIO 官方 AIStor 免费版下载源（`dl.min.io/aistor/minio/release`），并固定了 SHA-256 校验值。上线前请核实上游许可（AGPL-3.0-or-later）与再分发条款。
+- MinIO 社区版仓库已归档，`dl.min.io/server/minio/release` 已下线（410）；MinIO 官方 AIStor 免费版（`dl.min.io/aistor/minio/release`）需要商业许可证，未安装许可证时 Console 登录会报 `invalid Login`，S3 操作也会被拒绝。应用内清单因此改用 MinIO 官方 GitHub Releases 提供的社区版二进制（`RELEASE.2025-09-07T16-13-09Z`，GNU AGPLv3，无需许可证），并固定了 SHA-256 校验值。
+- 旧版 AIStor 的二进制与数据目录（`.minio.sys/format.bin`）与社区版不兼容：应用会在「Server 版本」页面标记已安装的 AIStor 版本，启动前检查与数据目录校验也会阻止复用旧数据目录并提示改用新目录。
 - MVP 采用单实例模式：多套配置可保存、可快速切换，但同一时间只运行一套。
 - 应用退出与登录启动是两个独立设置；配置级 `auto_start` 控制是否随应用自动启动 MinIO。
 - 修改正在运行实例的数据目录会被拒绝；删除配置不会删除对象数据。

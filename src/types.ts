@@ -104,6 +104,9 @@ export interface CatalogEntry {
   supported: boolean;
   binaryUrl: string | null;
   sha256: string | null;
+  /** Retired versions (e.g. AIStor builds that require a paid license) are
+   * shown with an upgrade hint instead of a download button. */
+  retired: boolean;
 }
 
 export interface DownloadProgress {

@@ -78,7 +78,11 @@ export function ProfileForm({
   const isEdit = profile !== null;
 
   const sortedCatalog = useMemo(
-    () => [...catalog].sort((a, b) => (a.installed === b.installed ? 0 : a.installed ? -1 : 1)),
+    () =>
+      [...catalog].sort((a, b) => {
+        if (a.retired !== b.retired) return a.retired ? 1 : -1;
+        return a.installed === b.installed ? 0 : a.installed ? -1 : 1;
+      }),
     [catalog],
   );
 
@@ -269,7 +273,11 @@ export function ProfileForm({
             {sortedCatalog.map((c) => (
               <option key={c.version} value={c.version} disabled={!c.supported}>
                 {c.version}
-                {c.installed ? '（已安装）' : '（未安装，需先下载）'}
+                {c.retired
+                  ? '（已停用：商业 AIStor 版，需许可证）'
+                  : c.installed
+                    ? '（已安装）'
+                    : '（未安装，需先下载）'}
               </option>
             ))}
           </select>

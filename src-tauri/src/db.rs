@@ -527,7 +527,7 @@ mod tests {
             id: id.into(),
             name: name.into(),
             description: "desc".into(),
-            server_version: "RELEASE.2026-09-19T17-05-25Z".into(),
+            server_version: "RELEASE.2025-09-07T16-13-09Z".into(),
             data_path: "/tmp/minio-data".into(),
             api_address: "127.0.0.1".into(),
             api_port: 9000,
@@ -598,7 +598,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let s = InstalledServer {
             id: "s1".into(),
-            version: "RELEASE.2026-09-19T17-05-25Z".into(),
+            version: "RELEASE.2025-09-07T16-13-09Z".into(),
             architecture: "arm64".into(),
             binary_path: "/tmp/servers/x/minio".into(),
             source: "test".into(),
@@ -627,7 +627,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let s = InstalledServer {
             id: "s1".into(),
-            version: "RELEASE.2026-09-19T17-05-25Z".into(),
+            version: "RELEASE.2025-09-07T16-13-09Z".into(),
             architecture: "arm64".into(),
             binary_path: "/old/servers/x/minio".into(),
             source: "test".into(),

@@ -192,9 +192,10 @@ impl ServerRuntimeManager {
                 installed: is_installed,
                 architecture: self.arch.clone(),
                 download_size_approx_bytes: None,
-                supported: binary_url.is_some(),
+                supported: !v.retired && binary_url.is_some(),
                 binary_url,
                 sha256: sha,
+                retired: v.retired,
             });
         }
         out
@@ -595,6 +596,23 @@ impl ServerRuntimeManager {
         }
         problems
     }
+
+    /// True when the given version exists only as a retired entry (e.g. an
+    /// AIStor build that refuses to work without a paid license).
+    pub fn is_retired_version(&self, version: &str) -> bool {
+        self.find_manifest_version(version)
+            .map(|v| v.retired)
+            .unwrap_or(false)
+    }
+
+    /// Latest supported (non-retired) version in the manifest.
+    pub fn latest_supported_version(&self) -> Option<String> {
+        self.manifest
+            .versions
+            .iter()
+            .find(|v| !v.retired && v.verified)
+            .map(|v| v.version.clone())
+    }
 }
 
 /// Write bytes to `path` atomically (temp file + rename), creating parents.
@@ -621,7 +639,7 @@ mod tests {
 
     #[test]
     fn parses_sha256sum_lines() {
-        let h = "1cf3586c1987f318d31869a00aef9a9608eaa0e22a0722004924b76450f1bb8e";
+        let h = "7c3b3039b76e55a1b80935848ed83998d5e8d317374f87851f46a019ff5c0aa4";
         assert_eq!(
             parse_sha256sum(&format!("{h}  minio\n")).as_deref(),
             Some(h)
@@ -640,9 +658,21 @@ mod tests {
         let mgr = ServerRuntimeManager::new(dir.path().to_path_buf()).unwrap();
         assert!(!mgr.manifest().versions.is_empty());
         let catalog = mgr.catalog(&[]);
-        assert!(catalog.iter().all(|c| c.supported));
-        assert!(catalog.iter().all(|c| !c.installed));
-        assert!(catalog.iter().all(|c| c.sha256.as_deref().map(|s| s.len()) == Some(64)));
+        // Retired entries stay in the manifest for upgrade guidance only.
+        let active: Vec<_> = catalog.iter().filter(|c| !c.retired).collect();
+        assert!(!active.is_empty());
+        assert!(active.iter().all(|c| c.supported));
+        assert!(active.iter().all(|c| !c.installed));
+        assert!(active
+            .iter()
+            .all(|c| c.sha256.as_deref().map(|s| s.len()) == Some(64)));
+        assert!(catalog.iter().filter(|c| c.retired).all(|c| !c.supported));
+        assert_eq!(
+            mgr.latest_supported_version().as_deref(),
+            Some("RELEASE.2025-09-07T16-13-09Z")
+        );
+        assert!(!mgr.is_retired_version("RELEASE.2025-09-07T16-13-09Z"));
+        assert!(mgr.is_retired_version("RELEASE.2026-09-19T17-05-25Z"));
     }
 
     #[test]

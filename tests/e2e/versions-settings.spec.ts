@@ -11,15 +11,15 @@ test.describe('Server 版本管理', () => {
   test('展示已安装版本、来源、SHA-256 与校验状态', async ({ page }) => {
     await page.getByTestId('nav-versions').click();
     await expect(page.getByTestId('versions-page')).toBeVisible();
-    await expect(page.getByTestId('versions-page')).toContainText('RELEASE.2026-09-19T17-05-25Z');
+    await expect(page.getByTestId('versions-page')).toContainText('RELEASE.2025-09-07T16-13-09Z');
     await expect(page.getByTestId('versions-page')).toContainText('arm64');
-    await expect(page.getByTestId('versions-page')).toContainText('1cf3586c1987f318d31869a00aef9a9608eaa0e22a0722004924b76450f1bb8e');
-    await expect(page.getByTestId('installed-RELEASE.2026-09-19T17-05-25Z')).toContainText('校验通过');
+    await expect(page.getByTestId('versions-page')).toContainText('7c3b3039b76e55a1b80935848ed83998d5e8d317374f87851f46a019ff5c0aa4');
+    await expect(page.getByTestId('installed-RELEASE.2025-09-07T16-13-09Z')).toContainText('校验通过');
   });
 
   test('移除版本前需确认，且被配置引用时后端拒绝', async ({ page }) => {
     await page.getByTestId('nav-versions').click();
-    await page.getByTestId('remove-RELEASE.2026-09-19T17-05-25Z').click();
+    await page.getByTestId('remove-RELEASE.2025-09-07T16-13-09Z').click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('不会删除任何配置或对象数据目录');
     await page.getByTestId('confirm-dialog-confirm').click();
     await expect(page.getByTestId('toast').filter({ hasText: '正在使用该版本' }).first()).toBeVisible();

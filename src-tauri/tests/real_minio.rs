@@ -1,6 +1,6 @@
 //! Integration tests against a real MinIO Server binary.
 //!
-//! The binary is expected in `/tmp/minio-cache/minio.RELEASE.2026-09-19T17-05-25Z`
+//! The binary is expected in `/tmp/minio-cache/minio.RELEASE.2025-09-07T16-13-09Z`
 //! (the version pinned in `resources/versions.json`). Tests are skipped when the
 //! binary is absent so `cargo test` works on machines without it.
 
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tempfile::tempdir;
 
-const VERSION: &str = "RELEASE.2026-09-19T17-05-25Z";
+const VERSION: &str = "RELEASE.2025-09-07T16-13-09Z";
 
 fn real_binary() -> Option<PathBuf> {
     let candidates = [

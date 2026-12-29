@@ -32,6 +32,17 @@ export function VersionsPage({
     return map;
   }, [installed]);
 
+  // Installed versions that are retired in the manifest (e.g. AIStor builds
+  // that need a paid license and fail Console login without one).
+  const retiredVersions = useMemo(
+    () => new Set(catalog.filter((c) => c.retired).map((c) => c.version)),
+    [catalog],
+  );
+  const retiredInstalled = useMemo(
+    () => installed.filter((s) => retiredVersions.has(s.version)),
+    [installed, retiredVersions],
+  );
+
   const runAudit = useCallback(async (announce = true) => {
     setAuditing(true);
     try {
@@ -108,9 +119,20 @@ export function VersionsPage({
       <div className="alert info" style={{ marginBottom: 14 }}>
         <div>
           下载前会校验 SHA-256 与 Mach-O CPU 架构；校验失败不会留下半安装状态。
-          MinIO Server 采用 AGPL-3.0-or-later 许可，安装前请确认来源与许可说明。
+          MinIO 社区版采用 GNU AGPLv3 许可，无需许可证即可使用。
         </div>
       </div>
+
+      {retiredInstalled.length > 0 && (
+        <div className="alert warning" style={{ marginBottom: 14 }} data-testid="retired-installed-warning">
+          <div>
+            <strong>已安装的旧版 AIStor 无法登录 Console：</strong>
+            {retiredInstalled.map((s) => s.version).join('、')}
+            。该版本需要商业许可证，未安装许可证时 Console 登录会报 invalid Login，S3 操作也会被拒绝。
+            请下载并安装社区版，然后编辑配置切换到社区版；旧数据目录会被社区版拒绝读取，需要改用新的数据目录。
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-title">可用版本（内置受支持清单）</div>
@@ -123,20 +145,35 @@ export function VersionsPage({
             progress && progress.phase !== 'done' && progress.phase !== 'error';
           const errorProgress = progress?.phase === 'error' ? progress : null;
           const problem = audit[entry.version];
+          const isRetired = entry.retired;
           return (
             <div key={entry.version} className="list-row" data-testid={`catalog-${entry.version}`}>
               <div className="list-row-main">
                 <div className="list-row-title">
                   <span className="mono">{entry.version}</span>
-                  <span className="badge ok">受支持</span>
+                  {isRetired ? (
+                    <span className="badge bad">已停用（需许可证）</span>
+                  ) : (
+                    <span className="badge ok">受支持</span>
+                  )}
                   {isInstalled && <span className="badge ok">已安装</span>}
-                  {!entry.supported && <span className="badge idle">当前架构不支持</span>}
+                  {!isRetired && !entry.supported && (
+                    <span className="badge idle">当前架构不支持</span>
+                  )}
                   {entry.verified && <span className="badge ok">SHA-256 已固定</span>}
                 </div>
                 <div className="list-row-sub">
                   架构：{entry.architecture} · 来源：{entry.source} · 许可：{entry.license}
                 </div>
                 <div className="list-row-sub">{entry.notes}</div>
+                {isRetired && (
+                  <div className="alert warning" style={{ marginTop: 8 }}>
+                    <div>
+                      该版本为商业 AIStor 免费版，未安装许可证时 Console 登录会报 invalid Login；
+                      请改用列表中的社区版（无需许可证）。
+                    </div>
+                  </div>
+                )}
                 {entry.sha256 && (
                   <div className="list-row-sub mono" style={{ userSelect: 'text' }}>
                     SHA-256: {entry.sha256}
@@ -176,7 +213,7 @@ export function VersionsPage({
                 )}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {!isInstalled && !downloading && (
+                {!isInstalled && !downloading && !isRetired && (
                   <button
                     className="btn primary"
                     onClick={() => startInstall(entry.version)}
@@ -229,12 +266,20 @@ export function VersionsPage({
                 <span className="mono">{s.version}</span>
                 <span className="badge idle">{s.architecture}</span>
                 {s.verified && <span className="badge ok">校验通过</span>}
+                {retiredVersions.has(s.version) && (
+                  <span className="badge bad">需许可证，无法登录</span>
+                )}
               </div>
               <div className="list-row-sub mono">{s.binaryPath}</div>
               <div className="list-row-sub">
                 来源：{s.source} · 安装时间：{formatDateTime(s.installedAt)}
               </div>
               <div className="list-row-sub mono">SHA-256: {s.checksum}</div>
+              {retiredVersions.has(s.version) && (
+                <div className="list-row-sub">
+                  该版本为商业 AIStor 版，请下载社区版后编辑配置切换版本，并使用新的数据目录。
+                </div>
+              )}
             </div>
           </div>
         ))}

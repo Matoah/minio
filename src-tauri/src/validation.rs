@@ -360,6 +360,17 @@ pub fn nearest_existing_ancestor(path: &Path) -> Option<std::path::PathBuf> {
     None
 }
 
+/// True when `dir` contains a MinIO data directory written by the commercial
+/// AIStor build (`.minio.sys/format.bin` + `.minio.sys/api-version`), which
+/// the community AGPL build cannot read (it expects `format.json`).
+/// An empty / unrelated directory is NOT flagged.
+pub fn is_legacy_aistor_data_dir(dir: &Path) -> bool {
+    let sys = dir.join(".minio.sys");
+    sys.is_dir()
+        && sys.join("format.bin").is_file()
+        && !sys.join("format.json").is_file()
+}
+
 /// Build a `ValidationReport` from a list of checks.
 pub fn report_from_checks(checks: Vec<CheckItem>, can_create_data_dir: bool) -> ValidationReport {
     // Warnings (e.g. a data dir that can be created after confirmation, or a
@@ -383,7 +394,7 @@ mod tests {
             id: "p1".into(),
             name: "本地开发".into(),
             description: String::new(),
-            server_version: "RELEASE.2026-09-19T17-05-25Z".into(),
+            server_version: "RELEASE.2025-09-07T16-13-09Z".into(),
             data_path,
             api_address: "127.0.0.1".into(),
             api_port: 9000,
@@ -545,5 +556,22 @@ mod tests {
     #[test]
     fn invalid_address_is_error() {
         assert!(port_available("nope", 9000).is_err());
+    }
+
+    #[test]
+    fn detects_legacy_aistor_data_dir() {
+        let dir = tempdir().unwrap();
+        assert!(!is_legacy_aistor_data_dir(dir.path()));
+
+        // AIStor layout: format.bin + api-version, no format.json
+        let sys = dir.path().join(".minio.sys");
+        std::fs::create_dir_all(&sys).unwrap();
+        std::fs::write(sys.join("format.bin"), b"x").unwrap();
+        std::fs::write(sys.join("api-version"), b"{}").unwrap();
+        assert!(is_legacy_aistor_data_dir(dir.path()));
+
+        // Community layout: format.json
+        std::fs::write(sys.join("format.json"), b"{}").unwrap();
+        assert!(!is_legacy_aistor_data_dir(dir.path()));
     }
 }

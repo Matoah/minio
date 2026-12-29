@@ -10,8 +10,8 @@ test.describe('首次启动引导', () => {
     await expect(page.getByTestId('onboarding-step-1')).toContainText('arm64');
     await page.getByTestId('onboarding-next').click();
 
-    await expect(page.getByTestId('onboarding-step-2')).toContainText('RELEASE.2026-09-19T17-05-25Z');
-    await expect(page.getByTestId('onboarding-step-2')).toContainText('AGPL-3.0-or-later');
+    await expect(page.getByTestId('onboarding-step-2')).toContainText('RELEASE.2025-09-07T16-13-09Z');
+    await expect(page.getByTestId('onboarding-step-2')).toContainText('GNU AGPLv3');
     await page.getByTestId('onboarding-install').click();
     await expect(page.getByTestId('onboarding-install')).toBeDisabled();
     await expect(page.getByTestId('onboarding-step-2')).toContainText('已安装并通过校验', {

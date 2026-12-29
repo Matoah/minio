@@ -48,7 +48,7 @@ export function mockBackendInit(config: MockBackendConfig): void {
     for (const fn of listeners[event] ?? []) fn(payload);
   };
   const now = () => new Date().toISOString();
-  const VERSION = 'RELEASE.2026-09-19T17-05-25Z';
+  const VERSION = 'RELEASE.2025-09-07T16-13-09Z';
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
@@ -123,8 +123,8 @@ export function mockBackendInit(config: MockBackendConfig): void {
       version: VERSION,
       architecture: 'arm64',
       binaryPath: `/Users/test/Library/Application Support/MinIO/servers/${VERSION}-arm64/minio`,
-      source: 'MinIO 官方 AIStor 免费版下载源 (dl.min.io)',
-      checksum: '1cf3586c1987f318d31869a00aef9a9608eaa0e22a0722004924b76450f1bb8e',
+      source: 'MinIO 官方 GitHub Releases (minio/minio)',
+      checksum: '7c3b3039b76e55a1b80935848ed83998d5e8d317374f87851f46a019ff5c0aa4',
       verified: true,
       installedAt: now(),
     });
@@ -142,16 +142,17 @@ export function mockBackendInit(config: MockBackendConfig): void {
   const catalogEntry = () => ({
     version: VERSION,
     label: 'MinIO Server (最新)',
-    source: 'MinIO 官方 AIStor 免费版下载源 (dl.min.io)',
-    license: 'AGPL-3.0-or-later',
+    source: 'MinIO 官方 GitHub Releases (minio/minio)',
+    license: 'GNU AGPLv3',
     notes: '经 SHA-256 校验后安装。',
     verified: true,
     installed: state.catalogInstalled,
     architecture: 'arm64',
     downloadSizeApproxBytes: null,
     supported: true,
-    binaryUrl: `https://dl.min.io/aistor/minio/release/darwin-arm64/archive/minio.${VERSION}`,
-    sha256: '1cf3586c1987f318d31869a00aef9a9608eaa0e22a0722004924b76450f1bb8e',
+    binaryUrl: `https://github.com/minio/minio/releases/download/${VERSION}/minio.darwin-arm64.${VERSION}`,
+    sha256: '7c3b3039b76e55a1b80935848ed83998d5e8d317374f87851f46a019ff5c0aa4',
+    retired: false,
   });
 
   const statusFor = (profileId: string) => {
@@ -639,8 +640,8 @@ export function mockBackendInit(config: MockBackendConfig): void {
         version,
         architecture: 'arm64',
         binaryPath: `/Users/test/Library/Application Support/MinIO/servers/${version}-arm64/minio`,
-        source: 'MinIO 官方 AIStor 免费版下载源 (dl.min.io)',
-        checksum: '1cf3586c1987f318d31869a00aef9a9608eaa0e22a0722004924b76450f1bb8e',
+        source: 'MinIO 官方 GitHub Releases (minio/minio)',
+        checksum: '7c3b3039b76e55a1b80935848ed83998d5e8d317374f87851f46a019ff5c0aa4',
         verified: true,
         installedAt: now(),
       },

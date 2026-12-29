@@ -350,34 +350,76 @@ impl AppService {
             .versions
             .iter()
             .find(|v| v.version == profile.server_version);
-        match (installed, catalog_entry) {
-            (Some(_), _) => checks.push(CheckItem {
-                id: "server_version".into(),
-                label: "Server 版本".into(),
-                ok: true,
-                severity: "ok".into(),
-                message: format!("已安装 Server {}", profile.server_version),
-                suggestion: None,
-            }),
-            (None, Some(_)) => checks.push(CheckItem {
-                id: "server_version".into(),
-                label: "Server 版本".into(),
-                ok: true,
-                severity: "warning".into(),
-                message: format!(
-                    "Server {} 尚未安装，保存后需先在「Server 版本」页面下载",
-                    profile.server_version
-                ),
-                suggestion: Some("可在「Server 版本」页面下载并安装该版本".into()),
-            }),
-            (None, None) => checks.push(CheckItem {
+        if catalog_entry.map(|v| v.retired).unwrap_or(false) {
+            // Old AIStor builds require a paid license and cannot login
+            // without one; guide the user to the community release.
+            let latest = self
+                .runtime
+                .latest_supported_version()
+                .unwrap_or_default();
+            checks.push(CheckItem {
                 id: "server_version".into(),
                 label: "Server 版本".into(),
                 ok: false,
                 severity: "error".into(),
-                message: format!("Server 版本 {} 不在受支持清单中", profile.server_version),
-                suggestion: Some("请选择一个受支持的 Server 版本".into()),
-            }),
+                message: format!(
+                    "Server {} 为商业 AIStor 版：未安装许可证时无法登录 Console，S3 操作也会被拒绝",
+                    profile.server_version
+                ),
+                suggestion: Some(format!(
+                    "请改用社区版 {latest}（无需许可证）：在「Server 版本」页面下载并安装后，编辑配置切换到新版本"
+                )),
+            });
+        } else {
+            match (installed, catalog_entry) {
+                (Some(_), _) => checks.push(CheckItem {
+                    id: "server_version".into(),
+                    label: "Server 版本".into(),
+                    ok: true,
+                    severity: "ok".into(),
+                    message: format!("已安装 Server {}", profile.server_version),
+                    suggestion: None,
+                }),
+                (None, Some(_)) => checks.push(CheckItem {
+                    id: "server_version".into(),
+                    label: "Server 版本".into(),
+                    ok: true,
+                    severity: "warning".into(),
+                    message: format!(
+                        "Server {} 尚未安装，保存后需先在「Server 版本」页面下载",
+                        profile.server_version
+                    ),
+                    suggestion: Some("可在「Server 版本」页面下载并安装该版本".into()),
+                }),
+                (None, None) => checks.push(CheckItem {
+                    id: "server_version".into(),
+                    label: "Server 版本".into(),
+                    ok: false,
+                    severity: "error".into(),
+                    message: format!("Server 版本 {} 不在受支持清单中", profile.server_version),
+                    suggestion: Some("请选择一个受支持的 Server 版本".into()),
+                }),
+            }
+        }
+
+        // Data directory written by the old AIStor build is unreadable by the
+        // community binary; never silently reuse it.
+        let normalized_data_path = paths::normalize_path(&input.data_path);
+        if validation::is_legacy_aistor_data_dir(&normalized_data_path) {
+            checks.push(CheckItem {
+                id: "data_path_legacy".into(),
+                label: "数据目录兼容性".into(),
+                ok: false,
+                severity: "error".into(),
+                message: format!(
+                    "该目录由旧版 AIStor 创建（.minio.sys/format.bin），社区版无法读取：{}",
+                    normalized_data_path.display()
+                ),
+                suggestion: Some(
+                    "请更换到一个新的数据目录（或在确认备份后清空旧目录），不要直接复用"
+                        .into(),
+                ),
+            });
         }
 
         // Password presence: for create must be provided; for edit either a new
@@ -737,6 +779,13 @@ impl AppService {
                 format!("版本 {version} 不在受支持的版本清单中"),
             )
         })?;
+        if entry.retired {
+            return Err(AppError::new(
+                "version_retired",
+                "该版本为商业 AIStor 版：未安装许可证时无法登录 Console",
+            )
+            .with_suggestion("请安装并选用社区版（无需许可证）"));
+        }
         if !entry.verified {
             return Err(AppError::new(
                 "version_unverified",
@@ -956,6 +1005,25 @@ impl AppService {
                 suggestion: e.suggestion,
             }),
         }
+        if self.runtime.is_retired_version(&profile.server_version) {
+            let latest = self
+                .runtime
+                .latest_supported_version()
+                .unwrap_or_default();
+            checks.push(CheckItem {
+                id: "server_license".into(),
+                label: "Server 许可证".into(),
+                ok: false,
+                severity: "error".into(),
+                message: format!(
+                    "Server {} 为商业 AIStor 版：未安装许可证时 Console 登录报 invalid Login，S3 操作被拒绝",
+                    profile.server_version
+                ),
+                suggestion: Some(format!(
+                    "请改用社区版 {latest}（无需许可证）：在「Server 版本」页面下载并安装，然后编辑配置切换版本"
+                )),
+            });
+        }
         checks.push(CheckItem {
             id: "credentials".into(),
             label: "访问凭证".into(),
@@ -983,6 +1051,22 @@ impl AppService {
             allow_create_data_dir || true,
         );
         checks.extend(data_checks);
+
+        if validation::is_legacy_aistor_data_dir(&normalized) {
+            checks.push(CheckItem {
+                id: "data_path_legacy".into(),
+                label: "数据目录兼容性".into(),
+                ok: false,
+                severity: "error".into(),
+                message: format!(
+                    "该数据目录由旧版 AIStor 创建（.minio.sys/format.bin），社区版 Server 无法读取：{}",
+                    normalized.display()
+                ),
+                suggestion: Some(
+                    "请改用一个新的数据目录（旧目录可保留备份），不要直接复用".into(),
+                ),
+            });
+        }
 
         let own_running = self.proc.running_profile_id().as_deref() == Some(profile.id.as_str());
         if !own_running {
@@ -1353,7 +1437,7 @@ mod tests {
                 .create_profile(ProfileInput {
                     name: name.to_string(),
                     description: String::new(),
-                    server_version: "RELEASE.2026-09-19T17-05-25Z".into(),
+                    server_version: "RELEASE.2025-09-07T16-13-09Z".into(),
                     data_path: data.to_string_lossy().to_string(),
                     api_address: "127.0.0.1".into(),
                     api_port: 19000,
@@ -1444,5 +1528,76 @@ mod tests {
             .run_tray_startup(&profile_id.unwrap())
             .await
             .is_none());
+    }
+
+    #[test]
+    fn validation_blocks_retired_aistor_version_with_license_hint() {
+        let dir = tempdir().unwrap();
+        let service = service_with_defaults(CloseWindowBehavior::Hide, None).1;
+        let data = dir.path().join("retired-data");
+        std::fs::create_dir_all(&data).unwrap();
+        let input = ProfileInput {
+            name: "旧版配置".into(),
+            description: String::new(),
+            server_version: "RELEASE.2026-09-19T17-05-25Z".into(),
+            data_path: data.to_string_lossy().to_string(),
+            api_address: "127.0.0.1".into(),
+            api_port: 19010,
+            console_address: "127.0.0.1".into(),
+            console_port: 19011,
+            root_user: "minioadmin".into(),
+            root_password: Some("StrongPass123".into()),
+            extra_args: vec![],
+            env_vars: Default::default(),
+            auto_start: false,
+        };
+        let report = service.validate_input(&input, None, false);
+        assert!(!report.ok, "retired AIStor version must block save");
+        let check = report
+            .checks
+            .iter()
+            .find(|c| c.id == "server_version")
+            .unwrap();
+        assert_eq!(check.severity, "error");
+        assert!(check.message.contains("AIStor"), "{}", check.message);
+        assert!(check
+            .suggestion
+            .as_deref()
+            .unwrap_or_default()
+            .contains("RELEASE.2025-09-07T16-13-09Z"));
+    }
+
+    #[test]
+    fn validation_blocks_legacy_aistor_data_dir() {
+        let dir = tempdir().unwrap();
+        let service = service_with_defaults(CloseWindowBehavior::Hide, None).1;
+        let data = dir.path().join("legacy-data");
+        let sys = data.join(".minio.sys");
+        std::fs::create_dir_all(&sys).unwrap();
+        std::fs::write(sys.join("format.bin"), b"x").unwrap();
+        let input = ProfileInput {
+            name: "旧数据目录".into(),
+            description: String::new(),
+            server_version: "RELEASE.2025-09-07T16-13-09Z".into(),
+            data_path: data.to_string_lossy().to_string(),
+            api_address: "127.0.0.1".into(),
+            api_port: 19012,
+            console_address: "127.0.0.1".into(),
+            console_port: 19013,
+            root_user: "minioadmin".into(),
+            root_password: Some("StrongPass123".into()),
+            extra_args: vec![],
+            env_vars: Default::default(),
+            auto_start: false,
+        };
+        let report = service.validate_input(&input, None, false);
+        assert!(!report.ok, "legacy AIStor data dir must block save");
+        let check = report
+            .checks
+            .iter()
+            .find(|c| c.id == "data_path_legacy")
+            .unwrap();
+        assert_eq!(check.severity, "error");
+        assert!(check.message.contains("format.bin"));
     }
 }

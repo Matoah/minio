@@ -1,28 +1,41 @@
 {
   "schema": 1,
-  "sourceName": "MinIO 官方下载源 (dl.min.io / AIStor 免费版)",
-  "licenseNote": "MinIO Server 采用 AGPL-3.0-or-later 许可。应用内下载时展示来源与校验结果；发布前请再次核实上游许可与再分发条款。",
+  "sourceName": "MinIO 官方社区版下载源 (GitHub Releases)",
+  "licenseNote": "MinIO 社区版采用 GNU AGPLv3 许可，可免费使用且不需要安装商业许可证。应用内下载时展示来源与校验结果；发布前请再次核实上游许可与再分发条款。",
   "versions": [
     {
-      "version": "RELEASE.2026-09-19T17-05-25Z",
+      "version": "RELEASE.2025-09-07T16-13-09Z",
       "channel": "latest",
-      "label": "MinIO Server (最新)",
-      "source": "MinIO 官方 AIStor 免费版下载源 (dl.min.io)",
-      "license": "AGPL-3.0-or-later",
-      "notes": "上游社区版仓库已归档；该版本来自 MinIO 官方 dl.min.io 免费下载源，经 SHA-256 校验后安装。",
+      "label": "MinIO Server 社区版 (最新)",
+      "source": "MinIO 官方 GitHub Releases (minio/minio)",
+      "license": "GNU AGPLv3",
+      "notes": "社区版（AGPLv3）无需许可证；经 SHA-256 校验后安装。",
       "urls": {
-        "arm64": "https://dl.min.io/aistor/minio/release/darwin-arm64/archive/minio.RELEASE.2026-09-19T17-05-25Z",
-        "x86_64": "https://dl.min.io/aistor/minio/release/darwin-amd64/archive/minio.RELEASE.2026-09-19T17-05-25Z"
+        "arm64": "https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T16-13-09Z/minio.darwin-arm64.RELEASE.2025-09-07T16-13-09Z",
+        "x86_64": "https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T16-13-09Z/minio.darwin-amd64.RELEASE.2025-09-07T16-13-09Z"
       },
       "checksumUrls": {
-        "arm64": "https://dl.min.io/aistor/minio/release/darwin-arm64/archive/minio.RELEASE.2026-09-19T17-05-25Z.sha256sum",
-        "x86_64": "https://dl.min.io/aistor/minio/release/darwin-amd64/archive/minio.RELEASE.2026-09-19T17-05-25Z.sha256sum"
+        "arm64": "https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T16-13-09Z/minio.darwin-arm64.RELEASE.2025-09-07T16-13-09Z.sha256sum",
+        "x86_64": "https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T16-13-09Z/minio.darwin-amd64.RELEASE.2025-09-07T16-13-09Z.sha256sum"
       },
       "pinnedSha256": {
-        "arm64": "1cf3586c1987f318d31869a00aef9a9608eaa0e22a0722004924b76450f1bb8e",
-        "x86_64": "f587918f8c20bf63de8a4d900b521ad7af6f4c3319fabfac0e35d3f9fdec242d"
+        "arm64": "7c3b3039b76e55a1b80935848ed83998d5e8d317374f87851f46a019ff5c0aa4",
+        "x86_64": "4759080aeef7385aaceaac1131c30aaeb99605921553967dc6d3ef4e16ac64f9"
       },
       "verified": true
+    },
+    {
+      "version": "RELEASE.2026-09-19T17-05-25Z",
+      "channel": "retired",
+      "label": "MinIO AIStor 免费版（需要许可证）",
+      "source": "MinIO 官方 AIStor 免费版下载源 (dl.min.io)",
+      "license": "MinIO AIStor License",
+      "notes": "该版本为商业 AIStor 版：未安装许可证时以离线模式运行，Console 登录与 S3 操作会被拒绝。请改用社区版。",
+      "retired": true,
+      "urls": {},
+      "checksumUrls": {},
+      "pinnedSha256": {},
+      "verified": false
     }
   ]
 }

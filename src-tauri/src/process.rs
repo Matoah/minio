@@ -329,6 +329,27 @@ impl ProcessManager {
             }),
         }
 
+        // A retired AIStor build cannot serve requests without a paid license.
+        if self.runtime.is_retired_version(&profile.server_version) {
+            let latest = self
+                .runtime
+                .latest_supported_version()
+                .unwrap_or_default();
+            checks.push(CheckItem {
+                id: "server_license".into(),
+                label: "Server 许可证".into(),
+                ok: false,
+                severity: "error".into(),
+                message: format!(
+                    "Server {} 为商业 AIStor 版：未安装许可证时 Console 登录报 invalid Login，S3 操作被拒绝",
+                    profile.server_version
+                ),
+                suggestion: Some(format!(
+                    "请改用社区版 {latest}（无需许可证）：在「Server 版本」页面下载并安装，然后编辑配置切换版本"
+                )),
+            });
+        }
+
         // Credentials
         checks.push(CheckItem {
             id: "credentials".into(),
@@ -363,6 +384,24 @@ impl ProcessManager {
                 .iter()
                 .any(|c| c.id == "data_path" && c.ok && c.message.contains("已自动创建"));
         checks.extend(data_checks);
+
+        // Old AIStor data directories use .minio.sys/format.bin which the
+        // community binary cannot read — block start with an actionable hint.
+        if validation::is_legacy_aistor_data_dir(&normalized) {
+            checks.push(CheckItem {
+                id: "data_path_legacy".into(),
+                label: "数据目录兼容性".into(),
+                ok: false,
+                severity: "error".into(),
+                message: format!(
+                    "该数据目录由旧版 AIStor 创建（.minio.sys/format.bin），社区版 Server 无法读取：{}",
+                    normalized.display()
+                ),
+                suggestion: Some(
+                    "请改用一个新的数据目录（旧目录可保留备份），不要直接复用".into(),
+                ),
+            });
+        }
 
         // Port availability (skipped when this profile itself is the running
         // instance, e.g. during a restart where the socket is briefly bound).

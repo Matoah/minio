@@ -5,10 +5,10 @@ import type { CatalogEntry, ProfileTemplate } from '../../src/types';
 
 const catalog: CatalogEntry[] = [
   {
-    version: 'RELEASE.2026-09-19T17-05-25Z',
+    version: 'RELEASE.2025-09-07T16-13-09Z',
     label: 'MinIO Server (最新)',
     source: 'MinIO 官方下载源',
-    license: 'AGPL-3.0-or-later',
+    license: 'GNU AGPLv3',
     notes: '',
     verified: true,
     installed: true,
@@ -17,6 +17,7 @@ const catalog: CatalogEntry[] = [
     supported: true,
     binaryUrl: 'https://example.invalid/minio',
     sha256: 'a'.repeat(64),
+    retired: false,
   },
 ];
 

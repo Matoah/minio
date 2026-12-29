@@ -86,6 +86,10 @@ pub struct ManifestVersion {
     pub pinned_sha256: BTreeMap<String, String>,
     #[serde(default)]
     pub verified: bool,
+    /// Retired entries are kept only so the app can recognise old installs and
+    /// guide the user to a working version; they are not downloadable.
+    #[serde(default)]
+    pub retired: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +120,10 @@ pub struct CatalogEntry {
     pub supported: bool,
     pub binary_url: Option<String>,
     pub sha256: Option<String>,
+    /// True for versions that are no longer usable (e.g. AIStor builds that
+    /// require a paid license). The UI shows an upgrade hint instead of a
+    /// download button.
+    pub retired: bool,
 }
 
 /// Runtime state of the managed MinIO Server process.
