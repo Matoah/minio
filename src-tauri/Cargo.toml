@@ -1,0 +1,52 @@
+[package]
+name = "minio-desktop"
+version = "1.0.0"
+description = "MinIO Desktop for macOS"
+authors = ["Matoah"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "minio_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+tokio = { version = "1", features = ["full"] }
+futures-util = "0.3"
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "2"
+log = "0.4"
+env_logger = "0.11"
+dirs = "5"
+libc = "0.2"
+security-framework = "3"
+security-framework-sys = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
