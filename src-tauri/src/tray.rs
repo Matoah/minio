@@ -39,11 +39,13 @@ pub fn is_dock_hidden() -> bool {
 }
 
 /// Template icon embedded from the app artwork (black silhouette + alpha).
-const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/tray-template.png");
-const TRAY_ICON_SIZE: u32 = 44;
+/// `include_image!` decodes the PNG at compile time into the raw RGBA pixels
+/// `Image::new` expects (`Image::new` does NOT accept PNG bytes).
+const TRAY_ICON: tauri::image::Image<'static> =
+    tauri::include_image!("icons/tray-template.png");
 
 fn tray_image() -> tauri::image::Image<'static> {
-    tauri::image::Image::new(TRAY_ICON_PNG, TRAY_ICON_SIZE, TRAY_ICON_SIZE)
+    TRAY_ICON
 }
 
 /// Build and show the menu bar icon. Idempotent: calling it while the tray
@@ -158,6 +160,9 @@ pub fn uses_tray(behavior: CloseWindowBehavior) -> bool {
 mod tests {
     use super::*;
 
+    const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/tray-template.png");
+    const TRAY_ICON_SIZE: u32 = 44;
+
     #[test]
     fn close_behavior_mapping_is_exclusive() {
         assert!(uses_tray(CloseWindowBehavior::HideWithTray));
@@ -179,6 +184,23 @@ mod tests {
         // Template icon: RGB is black, alpha carries the silhouette.
         assert!(buf.iter().step_by(4).all(|&r| r == 0));
         assert!(buf.iter().skip(3).step_by(4).any(|&a| a > 0));
+    }
+
+    #[test]
+    fn tray_image_is_raw_rgba_matching_dimensions() {
+        // Regression: Image::new takes raw RGBA pixels, not PNG bytes. A mismatch
+        // here makes tray_icon::Icon::from_rgba fail and the tray icon vanishes.
+        let img = tray_image();
+        assert_eq!(img.width(), TRAY_ICON_SIZE);
+        assert_eq!(img.height(), TRAY_ICON_SIZE);
+        assert_eq!(
+            img.rgba().len(),
+            (TRAY_ICON_SIZE * TRAY_ICON_SIZE * 4) as usize
+        );
+        // The icon conversion path used by `TrayIconBuilder::icon_templated`
+        // validates byte count vs dimensions; a 745-byte PNG would panic/fail.
+        let expected_len = (TRAY_ICON_SIZE * TRAY_ICON_SIZE * 4) as usize;
+        assert_eq!(img.rgba().len(), expected_len);
     }
 
     #[test]
