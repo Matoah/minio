@@ -187,6 +187,7 @@ pub async fn get_settings(service: State<'_, SharedService>) -> AppResult<AppSet
 
 #[tauri::command]
 pub async fn update_settings(
+    app: tauri::AppHandle,
     service: State<'_, SharedService>,
     settings: AppSettings,
 ) -> AppResult<AppSettings> {
@@ -195,6 +196,7 @@ pub async fn update_settings(
     if let Some(tauri_sink) = service.sink().as_any().downcast_ref::<crate::events::TauriEventSink>() {
         tauri_sink.set_notifications_enabled(enabled);
     }
+    crate::tray::sync_for_settings(&app, updated.close_window_behavior);
     Ok(updated)
 }
 
@@ -351,12 +353,15 @@ pub async fn get_available_space(path: String) -> AppResult<Option<u64>> {
 
 #[tauri::command]
 pub async fn complete_onboarding(
+    app: tauri::AppHandle,
     service: State<'_, SharedService>,
     completed: bool,
 ) -> AppResult<AppSettings> {
     let mut settings = service.settings();
     settings.onboarding_completed = completed;
-    service.update_settings(settings)
+    let updated = service.update_settings(settings)?;
+    crate::tray::sync_for_settings(&app, updated.close_window_behavior);
+    Ok(updated)
 }
 
 #[tauri::command]

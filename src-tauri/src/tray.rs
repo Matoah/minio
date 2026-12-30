@@ -1,13 +1,14 @@
-//! Menu bar (tray) icon shown when the app hides the main window and leaves
-//! the Dock ("隐藏窗口并显示菜单栏图标").
+//! Menu bar (tray) icon shown while the user selects the "隐藏窗口并显示菜单栏
+//! 图标" close behavior (`hideWithTray`).
 //!
-//! The tray icon is created the first time the window is hidden with the
-//! `hideWithTray` close behavior, or at launch when the app opens in
-//! tray-only mode (default profile configured + `hideWithTray`). It exposes
-//! two menu items:
+//! The tray icon is created when the setting is selected, at launch, and when
+//! the app opens in tray-only mode (default profile configured +
+//! `hideWithTray`). It stays visible while the main window is open rather than
+//! being hidden and recreated (which would move it in the menu bar). It
+//! exposes two menu items:
 //!
-//! - 「打开主窗体」: restores the Dock icon, shows and focuses the main window,
-//!   and hides the tray icon again.
+//! - 「打开主窗体」: restores the Dock icon and shows/focuses the main window;
+//!   the tray icon remains visible.
 //! - 「退出」: runs the normal quit flow (respecting the exit behavior for a
 //!   running MinIO server via `RunEvent::ExitRequested`).
 //!
@@ -23,6 +24,8 @@ use tauri::{AppHandle, Manager, Runtime};
 pub const TRAY_ID: &str = "minio-tray";
 pub const MENU_OPEN: &str = "tray-open";
 pub const MENU_QUIT: &str = "tray-quit";
+/// Stable AppKit autosave key so macOS remembers the icon's menu bar slot.
+pub const TRAY_AUTOSAVE_NAME: &str = "com.matoah.minio-desktop.tray";
 
 static TRAY_VISIBLE: AtomicBool = AtomicBool::new(false);
 /// True while the Dock icon is hidden by our tray mode. Used so we only call
@@ -30,7 +33,8 @@ static TRAY_VISIBLE: AtomicBool = AtomicBool::new(false);
 /// unnecessary state churn (and tao's 1s dock-show/dock-hide workaround).
 static DOCK_HIDDEN: AtomicBool = AtomicBool::new(false);
 
-/// True while the menu bar icon is being shown (window hidden, Dock hidden).
+/// True while the menu bar icon is being shown (which, under `hideWithTray`,
+/// stays visible even when the main window is open).
 pub fn is_tray_visible() -> bool {
     TRAY_VISIBLE.load(Ordering::SeqCst)
 }
@@ -50,18 +54,48 @@ fn tray_image() -> tauri::image::Image<'static> {
     TRAY_ICON
 }
 
+/// Toggle the icon's visibility without replacing the underlying macOS status
+/// item. `TrayIcon::set_visible` removes the `NSStatusItem` from the menu bar
+/// and creates a new one when shown again; AppKit inserts the new item at the
+/// leftmost app slot, so the icon jumps position every time the main window is
+/// opened and closed. AppKit's own `NSStatusItem.setVisible:` keeps the same
+/// status item (and its menu bar slot) alive across hide/show.
+fn set_tray_visible<R: Runtime>(tray: &tauri::tray::TrayIcon<R>, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Err(e) = tray.with_inner_tray_icon(move |inner| {
+            if let Some(item) = inner.ns_status_item() {
+                item.setVisible(visible);
+            }
+        }) {
+            log::warn!("failed to toggle menu bar icon visibility: {e}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Err(e) = tray.set_visible(visible) {
+            log::warn!("failed to toggle tray icon visibility: {e}");
+        }
+    }
+}
+
 /// Build and show the menu bar icon. Idempotent: calling it while the tray
 /// already exists just makes sure it is visible. Returns false when the tray
 /// could not be created (callers can fall back to showing the window).
 pub fn show<R: Runtime>(app: &AppHandle<R>) -> bool {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_visible(true);
+        set_tray_visible(&tray, true);
         TRAY_VISIBLE.store(true, Ordering::SeqCst);
         return true;
     }
     if let Err(e) = build_tray(app) {
         log::warn!("failed to create menu bar icon: {e}");
         return false;
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        // The saved AppKit visibility could be `false` if the icon was hidden
+        // when the app last quit (autosaveName persists it); force it visible.
+        set_tray_visible(&tray, true);
     }
     TRAY_VISIBLE.store(true, Ordering::SeqCst);
     true
@@ -75,6 +109,7 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(tray_image())
+        .autosave_name(TRAY_AUTOSAVE_NAME)
         .tooltip("MinIO")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -90,12 +125,14 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// Hide the menu bar icon (when present).
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_visible(false);
+        set_tray_visible(&tray, false);
     }
     TRAY_VISIBLE.store(false, Ordering::SeqCst);
 }
 
-/// Restore the Dock icon, show and focus the main window, and hide the tray.
+/// Restore the Dock icon and show/focus the main window. The tray icon stays
+/// visible while the `hideWithTray` behavior is selected so opening the main
+/// window never moves it in the menu bar.
 pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     restore_dock(app);
     if let Some(window) = app.get_webview_window("main") {
@@ -103,7 +140,16 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
-    hide(app);
+}
+
+/// Show or hide the tray icon to match the current close-window behavior: the
+/// icon stays visible for `hideWithTray` and is removed for all other modes.
+pub fn sync_for_settings<R: Runtime>(app: &AppHandle<R>, behavior: CloseWindowBehavior) {
+    if uses_tray(behavior) {
+        let _ = show(app);
+    } else {
+        hide(app);
+    }
 }
 
 /// Enter tray-only mode: show the menu bar icon, hide the main window and
@@ -182,6 +228,27 @@ mod tests {
         assert!(uses_tray(CloseWindowBehavior::HideWithTray));
         assert!(!uses_tray(CloseWindowBehavior::Hide));
         assert!(!uses_tray(CloseWindowBehavior::Quit));
+    }
+
+    #[test]
+    fn tray_autosave_name_is_stable_and_scoped_to_bundle() {
+        // AppKit persists the icon's menu bar slot under this key. Changing it
+        // silently loses the user's saved position.
+        assert_eq!(TRAY_AUTOSAVE_NAME, "com.matoah.minio-desktop.tray");
+        assert!(TRAY_AUTOSAVE_NAME.starts_with("com.matoah.minio-desktop."));
+    }
+
+    #[test]
+    fn hide_with_tray_keeps_icon_visible_in_every_mode() {
+        // The icon visibility follows the setting, not window visibility:
+        // `hideWithTray` keeps it visible while the main window is open too.
+        for behavior in [
+            CloseWindowBehavior::Hide,
+            CloseWindowBehavior::Quit,
+            CloseWindowBehavior::HideWithTray,
+        ] {
+            assert_eq!(uses_tray(behavior), behavior == CloseWindowBehavior::HideWithTray);
+        }
     }
 
     #[test]

@@ -147,6 +147,9 @@ pub fn run() {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
+                // The menu bar icon stays visible while `hideWithTray` is
+                // selected, including while the main window is open.
+                crate::tray::sync_for_settings(&handle, service.settings().close_window_behavior);
                 // Auto-start the configured profile once the app is ready.
                 let service_auto = service.clone();
                 tauri::async_runtime::spawn(async move {
